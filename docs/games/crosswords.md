@@ -333,7 +333,7 @@ The sources themselves:
 
   Running out (~600 games of one weekday) raises `no-unplayed-weekday|`.
 - **`crosswords-import-nyt`** edge function — fetches an NYT daily by date
-  (list-by-date → first `Normal` puzzle → v6 JSON; browser User-Agent +
+  (the v6 daily puzzle by date, a 404 meaning none; browser User-Agent +
   `NYT_COOKIE_JAR` cookie secret **mandatory**), converts via the pure
   `src/crosswords/lib/nyt.ts` (unit-tested), then `create_game(board=…)` as the
   caller. **Overlay-PNG analysis** (circles-on-shaded + word-break bars on a

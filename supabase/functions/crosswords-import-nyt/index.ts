@@ -18,7 +18,7 @@
  *
  * Flow:
  *   1. Verify inputs + the caller's Authorization header.
- *   2. Fetch NYT (list-by-date → first "Normal" puzzle → v6 JSON), using the
+ *   2. Fetch NYT (the v6 daily puzzle by date; a 404 is "no puzzle"), using the
  *      shared cookie jar (NYT_COOKIE_JAR secret), then convert → {meta,solution}.
  *   3. crosswords.create_game(..., board={meta,solution}) over PostgREST AS
  *      THE CALLER (the RPC is the authority on club membership + validation).
@@ -94,7 +94,8 @@ function cookieHeaderFromEnv(): string {
   return pairs.map(([k, v]) => `${k}=${v}`).join('; ')
 }
 
-async function nytGetJson(url: string, cookie: string): Promise<unknown> {
+/** GET a NYT JSON endpoint; `null` when NYT answers 404. */
+async function nytGetJson(url: string, cookie: string): Promise<unknown | null> {
   let res: Response
   try {
     res = await fetch(url, {
@@ -111,6 +112,7 @@ async function nytGetJson(url: string, cookie: string): Promise<unknown> {
   if (res.status === 401 || res.status === 403) {
     throw new NytAuthError('NYT rejected the cookie (401/403) — it may be expired.')
   }
+  if (res.status === 404) return null
   if (!res.ok) throw new NytFetchError(`NYT returned HTTP ${res.status}.`)
   const body = (await res.text()).trim()
   // A valid UA + cookie returns JSON; a bot challenge returns HTML.
@@ -125,18 +127,12 @@ async function nytGetJson(url: string, cookie: string): Promise<unknown> {
 }
 
 async function fetchNytPuzzleForDate(cookie: string, date: string): Promise<GNytPuzzleResponse> {
-  const listUrl =
-    'https://www.nytimes.com/svc/crosswords/v3/puzzles.json' +
-    `?publish_type=daily&sort_order=asc&sort_by=print_date&date_start=${date}&date_end=${date}`
-  const list = (await nytGetJson(listUrl, cookie)) as {
-    results?: { puzzle_id: number; format_type: string }[]
-  }
-  const entry = (list.results ?? []).find((r) => r.format_type === 'Normal')
-  if (!entry) throw new NytNoPuzzleError(`No NYT crossword published for ${date}.`)
-  return (await nytGetJson(
-    `https://www.nytimes.com/svc/crosswords/v6/puzzle/${entry.puzzle_id}.json`,
+  const puzzle = await nytGetJson(
+    `https://www.nytimes.com/svc/crosswords/v6/puzzle/daily/${date}.json`,
     cookie,
-  )) as GNytPuzzleResponse
+  )
+  if (puzzle === null) throw new NytNoPuzzleError(`No NYT crossword published for ${date}.`)
+  return puzzle as GNytPuzzleResponse
 }
 
 const EMPTY_MARKINGS: GOverlayMarkings = {
